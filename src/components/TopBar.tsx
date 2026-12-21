@@ -9,7 +9,7 @@ interface TopBarProps {
 
 // Short model label per provider; falls back to the server's source string.
 const PROVIDER_LABELS: Record<string, string> = {
-  geosphere: "GeoSphere AROME",
+  geosphere: "GeoSphere",
   meteoswiss: "MeteoSwiss ICON",
   meteofrance: "Météo-France AROME",
   "open-meteo": "Open-Meteo",

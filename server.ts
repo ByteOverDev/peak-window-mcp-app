@@ -26,7 +26,7 @@ export function createServer(): McpServer {
     {
       title: "PeakWindow",
       description:
-        "Scores ascent/summit weather windows for any mountain worldwide, automatically picking the highest-resolution forecast model for the region (GeoSphere AROME 2.5km in the Alps, MeteoSwiss ICON 2km, Météo-France AROME 2.5km, Open-Meteo ~11km elsewhere). Call whenever the user asks about climbing, ascending, or summit conditions for a peak. Accepts a peak name (e.g. 'Großglockner', 'Mont Blanc') or explicit coordinates. Forecast horizon is ~48–60h — frame results as 'this weekend', not a full week.",
+        "Scores ascent/summit weather windows for any mountain worldwide, automatically picking the highest-resolution forecast model for the region (GeoSphere C-LAEF AlpeAdria 1km in the Eastern Alps, MeteoSwiss ICON 2km, Météo-France AROME 2.5km, Open-Meteo ~11km elsewhere). Call whenever the user asks about climbing, ascending, or summit conditions for a peak. Accepts a peak name (e.g. 'Großglockner', 'Mont Blanc') or explicit coordinates. Forecast horizon is ~48–60h — frame results as 'this weekend', not a full week.",
       inputSchema: {
         peak: z.string().optional()
           .describe("Peak name, e.g. 'Großglockner' or 'Mont Blanc'. Resolved to coordinates + summit elevation when known. Provide this OR lat/lon."),

@@ -6,12 +6,12 @@ PeakWindow uses a multi-provider abstraction (`src/providers/`) to select the be
 
 | Priority | Provider | Resolution | Coverage | Source |
 |---|---|---|---|---|
-| 1 | GeoSphere Austria | 2.5 km | Austria & Eastern Alps (**9.5–22.1°E**, 43–51.8°N) | Direct API (`dataset.api.hub.geosphere.at`) |
+| 1 | GeoSphere Austria | 1 km | Austria & Eastern Alps (**9.5–22.57°E**, 43–51.5°N) | Direct API (`dataset.api.hub.geosphere.at`) |
 | 2 | MeteoSwiss ICON-CH2 | 2 km | Alpine region (0.5–16.5°E, 43–49.9°N) | Open-Meteo (`models=meteoswiss_icon_ch2`) |
 | 3 | Météo-France AROME | 2.5 km | France & surrounds (-9–14°E, 38–55°N) | Open-Meteo (`models=meteofrance_arome_france`) |
 | 4 | Open-Meteo default | ~11 km | Global | Open-Meteo (best available model blend) |
 
-**GeoSphere routing note:** the AROME model's *true* domain reaches west to 5.5°E (`BBOX` in
+**GeoSphere routing note:** the C-LAEF AlpeAdria model's *true* domain reaches west to 5.03°E (`BBOX` in
 `geosphere.ts`), but its skill is Austria-centric and degrades toward the western edge. So `covers()`
 only makes it the **first choice east of 9.5°E** (`PREFERRED_WEST`, ~the Austria–Switzerland border).
 West of that — the Swiss/French/Italian Alps, e.g. Matterhorn (7.66°E), Mont Blanc (6.87°E) — the
@@ -20,7 +20,7 @@ Mountain-Forecast notably better on summit temperature and snow line.
 
 Key files:
 - `src/providers/types.ts` — `ForecastProvider` interface, `ForecastProviderResult`
-- `src/providers/geosphere.ts` — direct GeoSphere API (deaccumulates precip, derives model terrain from `sp`)
+- `src/providers/geosphere.ts` — direct GeoSphere API (hourly precip, model terrain from bundled official orography)
 - `src/providers/openmeteo.ts` — factory for Open-Meteo-based providers (MeteoSwiss, Météo-France, default)
 - `src/providers/index.ts` — router with ordered fallback
 
@@ -60,8 +60,8 @@ optional col) via `computeBand`, each interpolated to its elevation. Windowing/s
 equals the scored `hours`). Base defaults to `summit−1200` (clamped to grid elevation), mid to
 `summit−600`; `col` only when `colElevationM` is passed. Tool inputs: `baseElevationM`, `colElevationM`.
 
-GeoSphere reports t2m at the NWP model's smoothed terrain; its model terrain is derived from `sp`
-(surface pressure) via the hypsometric formula. Open-Meteo providers use the response `elevation`
+GeoSphere reports t2m at the NWP model's smoothed terrain; the grid elevation is looked up in the
+bundled official 1 km model orography. Open-Meteo providers use the response `elevation`
 field (already downscaled to DEM). When a provider doesn't supply `freezing_level_height`, it's
 backfilled from the Open-Meteo default model.
 
@@ -186,7 +186,7 @@ URL pattern: `/v1/{type}/{mode}/{resource_id}`
 #### Grid / Timeseries Data
 | Resource ID | Mode | Resolution | Description |
 |---|---|---|---|
-| `nwp-v1-1h-2500m` | forecast | 1h / 2.5km | AROME NWP model — primary forecast product |
+| `nwp-v2-1h-1km` | forecast | 1h / 1km | C-LAEF AlpeAdria deterministic — primary forecast product |
 | `nowcast-v1-15min-1km` | forecast | 15min / 1km | Short-range nowcast |
 | `inca-v1-1h-1km` | historical | 1h / 1km | INCA analysis (integrated nowcasting) |
 | `spartacus-v2-1d-1km` | historical | daily / 1km | Gridded climate analysis (temp, precip, radiation) |
@@ -200,28 +200,21 @@ URL pattern: `/v1/{type}/{mode}/{resource_id}`
 | `chem-v2-1h-3km` | forecast | 1h / 3km | Air quality / chemistry forecast |
 | `chem-v2-1h-9km` | forecast | 1h / 9km | Air quality / chemistry forecast (coarser) |
 
-### NWP Forecast Parameters (`nwp-v1-1h-2500m`)
+### NWP Forecast Parameters (`nwp-v2-1h-1km`)
 
-The main forecast model covers bbox `[42.98, 5.50, 51.82, 22.10]` (Central Europe) with 2.5km spacing, 61h horizon, updated every 3 hours.
+The model covers bbox `[43.002, 5.0317, 51.498, 22.5682]` with 1 km spacing, a 60-hour horizon, and updates every 3 hours. The provider retains the eastern-Alps preference. Parameters and units are available at `/v1/timeseries/forecast/nwp-v2-1h-1km/metadata`.
 
 | Parameter | Description | Unit |
 |---|---|---|
-| `t2m` | 2m temperature | °C |
-| `mnt2m` / `mxt2m` | Min / max 2m temperature | °C |
-| `rh2m` | Relative humidity 2m | % |
-| `rr_acc` | Accumulated precipitation | kg/m² |
-| `rain_acc` | Accumulated rainfall | kg/m² |
-| `snow_acc` | Accumulated snowfall | kg/m² |
-| `snowlmt` | Snow line elevation | m |
-| `u10m` / `v10m` | 10m wind components (E/N) | m/s |
-| `ugust` / `vgust` | Max gust components | m/s |
-| `tcc` | Total cloud cover | 0-1 |
-| `sp` | Surface pressure | Pa |
-| `grad` | Global radiation | Ws/m² |
-| `cape` | Convective available potential energy | m²/s² |
-| `cin` | Convective inhibition | J/kg |
-| `sundur_acc` | Accumulated sunshine duration | s |
-| `sy` | Weather symbol code | - |
+| `2t` | 2m temperature | °C |
+| `tp` | Total precipitation in preceding hour | kg/m² (mm water) |
+| `sf` | Snowfall in preceding hour | kg/m² (mm water equivalent) |
+| `snowlmt` | Snow limit | m |
+| `10u` / `10v` | 10m wind components (E/N) | m/s |
+| `10fg` | Maximum 10m wind gust in preceding hour | m/s |
+| `tcc` | Total cloud cover (divide by 100) | % |
+
+Precipitation is already deaccumulated; never difference adjacent hours. Surface pressure is not available in V2. Grid elevation comes from the bundled, cropped official GeoSphere model orography; see the README for attribution and regeneration.
 
 ### TAWES Station Parameters (current observations)
 

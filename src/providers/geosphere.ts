@@ -1,18 +1,15 @@
 import type { HourData } from "../scoring.ts";
+import { gridElevation } from "./geosphere-orography.ts";
 import type { ForecastProvider, ForecastProviderResult } from "./types.ts";
 
 const GEOSPHERE_BASE = "https://dataset.api.hub.geosphere.at/v1";
-const FORECAST_RESOURCE = "nwp-v1-1h-2500m";
-const PARAMS = ["t2m", "tcc", "rr_acc", "snow_acc", "snowlmt", "u10m", "v10m", "ugust", "vgust", "sp"];
+const FORECAST_RESOURCE = "nwp-v2-1h-1km";
+const PARAMS = ["2t", "tcc", "tp", "sf", "snowlmt", "10u", "10v", "10fg"];
 
-// True AROME model domain — documents the data extent (the API serves this whole box).
-const BBOX = { south: 42.98, west: 5.50, north: 51.82, east: 22.10 };
-
-// GeoSphere's AROME is Austria-centric: its skill is best over Austria and the Eastern
-// Alps and degrades toward the western edge of its domain. So we only make it the FIRST
-// choice east of ~9.5°E (roughly the Austria–Switzerland border). West of that — the
-// Swiss/French/Italian Alps (e.g. Matterhorn at 7.66°E) — the region-tuned MeteoSwiss
-// ICON-CH2 (2 km) and Météo-France AROME, next in the router order, take precedence.
+// C-LAEF AlpeAdria deterministic model grid, from the timeseries metadata.
+const BBOX = { south: 43.002, west: 5.0317, north: 51.498, east: 22.5682 };
+// Preserve region-aware routing: west of the Austria-centric core, the
+// MeteoSwiss/Météo-France providers continue to take precedence.
 const PREFERRED_WEST = 9.5;
 
 interface GeoSphereForecast {
@@ -25,40 +22,21 @@ interface GeoSphereForecast {
   }>;
 }
 
-function magnitude(u: number | null | undefined, v: number | null | undefined): number | null {
+function magnitude(u: number | null, v: number | null): number | null {
   if (u == null || v == null) return null;
-  return Math.sqrt(u * u + v * v);
+  return Math.hypot(u, v);
 }
 
-function windDirection(u: number | null | undefined, v: number | null | undefined): number | null {
+function windDirection(u: number | null, v: number | null): number | null {
   if (u == null || v == null) return null;
   return ((Math.atan2(-u, -v) * 180) / Math.PI + 360) % 360;
-}
-
-// Derive model terrain elevation from surface pressure (hypsometric formula)
-function modelTerrainFromPressure(spPa: number | null): number | null {
-  if (spPa == null) return null;
-  return Math.round(44330 * (1 - Math.pow(spPa / 101325, 0.1903)));
-}
-
-function deaccumulate(series: (number | null)[]): (number | null)[] {
-  const out: (number | null)[] = [];
-  let prev: number | null = 0;
-  for (const v of series) {
-    if (v == null) { out.push(null); prev = null; continue; }
-    out.push(prev == null ? 0 : Math.max(0, v - prev));
-    prev = v;
-  }
-  return out;
 }
 
 export const geosphereProvider: ForecastProvider = {
   name: "geosphere",
 
   covers(lat, lon) {
-    // Prefer GeoSphere only over its Austria-centric core; west of PREFERRED_WEST the
-    // router falls through to MeteoSwiss/Météo-France (still inside the true BBOX domain).
-    return lat >= BBOX.south && lat <= BBOX.north && lon >= PREFERRED_WEST && lon <= BBOX.east;
+    return lat >= BBOX.south && lat <= BBOX.north && lon >= Math.max(BBOX.west, PREFERRED_WEST) && lon <= BBOX.east;
   },
 
   async fetchForecast(lat, lon): Promise<ForecastProviderResult> {
@@ -70,39 +48,45 @@ export const geosphereProvider: ForecastProvider = {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`GeoSphere API error ${res.status}: ${await res.text()}`);
     const json = (await res.json()) as GeoSphereForecast;
-
-    const feat = json.features[0];
+    const feat = json.features?.[0];
+    if (!feat || !json.timestamps?.length) throw new Error("GeoSphere returned an empty forecast");
     const params = feat.properties.parameters;
-    const rr = deaccumulate(params.rr_acc?.data ?? []);
-    const snow = deaccumulate(params.snow_acc?.data ?? []);
+    const at = (key: string, i: number): number | null => {
+      const value = params[key]?.data[i];
+      return typeof value === "number" && Number.isFinite(value) ? value : null;
+    };
 
-    const hours: HourData[] = json.timestamps.map((time, i) => ({
-      time,
-      t2m: params.t2m?.data[i] ?? null,
-      rr: rr[i] ?? null,
-      wsp: magnitude(params.u10m?.data[i], params.v10m?.data[i]),
-      gust: magnitude(params.ugust?.data[i], params.vgust?.data[i]),
-      tcc: params.tcc?.data[i] ?? null,
-      snow: snow[i] ?? null,
-      snowlmt: params.snowlmt?.data[i] ?? null,
-      dd: windDirection(params.u10m?.data[i], params.v10m?.data[i]),
-      feelsLike: null,
-      freezingLevel: null,
-      precipType: "none" as const,
-    }));
+    // V2 reports precipitation and snowfall in kg/m² for the previous hour
+    // (numerically mm of water), not totals accumulated from the model run.
+    const hours: HourData[] = json.timestamps.map((time, i) => {
+      const u = at("10u", i), v = at("10v", i), cloud = at("tcc", i);
+      return {
+        time,
+        t2m: at("2t", i),
+        rr: at("tp", i),
+        wsp: magnitude(u, v),
+        gust: at("10fg", i),
+        tcc: cloud == null ? null : cloud / 100,
+        snow: at("sf", i),
+        snowlmt: at("snowlmt", i),
+        dd: windDirection(u, v),
+        feelsLike: null,
+        freezingLevel: null,
+        precipType: "none" as const,
+      };
+    });
 
-    // Use first timestep's surface pressure to derive model terrain elevation
-    const sp0 = params.sp?.data[0] ?? null;
-    const gridElevationM = modelTerrainFromPressure(sp0);
-
+    const [gridLon, gridLat] = feat.geometry.coordinates;
     return {
       hours,
-      gridLat: feat.geometry.coordinates[1],
-      gridLon: feat.geometry.coordinates[0],
-      gridElevationM,
-      gridResolutionKm: 2.5,
+      gridLat,
+      gridLon,
+      // V2 does not provide surface pressure or terrain height in the point
+      // response. Use the published static orography for the exact grid point.
+      gridElevationM: await gridElevation(gridLat, gridLon),
+      gridResolutionKm: 1,
       providerId: "geosphere",
-      source: "GeoSphere Austria — NWP 1h 2.5km",
+      source: "GeoSphere Austria — C-LAEF AlpeAdria 1km",
     };
   },
 };

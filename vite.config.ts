@@ -8,6 +8,7 @@ if (!INPUT) throw new Error("INPUT environment variable is not set");
 const isDevelopment = process.env.NODE_ENV === "development";
 
 export default defineConfig({
+  assetsInclude: ["**/*.gz"],
   plugins: [preact(), viteSingleFile()],
   build: {
     sourcemap: isDevelopment ? "inline" : undefined,

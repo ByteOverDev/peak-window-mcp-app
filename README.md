@@ -1,6 +1,6 @@
 # PeakWindow MCP App
 
-An MCP App that analyzes upcoming weather at alpine peaks and trailheads worldwide, ranking the best windows for climbing and ascent. Uses the best available forecast model for each region: GeoSphere Austria AROME (2.5 km) for Central Europe, MeteoSwiss ICON-CH2 (2 km) for the Alpine region, Météo-France AROME (2.5 km) for France, and Open-Meteo globally (~11 km).
+An MCP App that analyzes upcoming weather at alpine peaks and trailheads worldwide, ranking the best windows for climbing and ascent. Uses the best available forecast model for each region: GeoSphere Austria C-LAEF AlpeAdria (1 km) for Austria and the Eastern Alps, MeteoSwiss ICON-CH2 (2 km) for the Alpine region, Météo-France AROME (2.5 km) for France, and Open-Meteo globally (~11 km).
 
 <p align="center">
   <a href="https://byteoverdev.github.io/peak-window-mcp-app/">
@@ -11,7 +11,7 @@ An MCP App that analyzes upcoming weather at alpine peaks and trailheads worldwi
 ## What it does
 
 - Fetches hourly forecasts (temperature, precipitation, wind, gusts, cloud cover, snow line) from the best available provider for the requested coordinates
-- Automatically selects the highest-resolution model: GeoSphere (2.5 km, Central Europe), MeteoSwiss (2 km, Alpine region), Météo-France (2.5 km, France), or Open-Meteo (~11 km, global)
+- Automatically selects the highest-resolution model: GeoSphere (1 km, Eastern Alps), MeteoSwiss (2 km, Alpine region), Météo-France (2.5 km, France), or Open-Meteo (~11 km, global)
 - Falls through to the next provider on API failure for resilience
 - Lapse-corrects temperatures to summit elevation using model terrain derived from surface pressure (-6.5 °C/km)
 - Scores each hour against alpine climbing thresholds and identifies contiguous good-weather windows
@@ -72,7 +72,11 @@ npm run serve:stdio    # stdio transport
 
 | Provider | Resolution | Coverage | Via |
 |---|---|---|---|
-| [GeoSphere Austria](https://data.hub.geosphere.at/) | 2.5 km | Central Europe (5.5–22.1°E, 43–51.8°N) | Direct API |
+| [GeoSphere Austria](https://data.hub.geosphere.at/) | 1 km | Eastern Alps (9.5–22.57°E, 43–51.5°N) | Direct API |
 | [MeteoSwiss ICON-CH2](https://open-meteo.com/en/docs/meteoswiss-api) | 2 km | Alpine region (0.5–16.5°E, 43–49.9°N) | Open-Meteo |
 | [Météo-France AROME](https://open-meteo.com/en/docs/meteofrance-api) | 2.5 km | France & surrounds (-9–14°E, 38–55°N) | Open-Meteo |
 | [Open-Meteo](https://open-meteo.com/) | ~11 km | Global | Direct API |
+
+### GeoSphere model terrain
+
+The bundled 1 km terrain tiles are derived from [GeoSphere Austria’s official model orography](https://public.hub.geosphere.at/public/resources/misc/nwp_oro-v2-1km.nc) ([C-LAEF AlpeAdria dataset](https://data.hub.geosphere.at/en/dataset/nwp-v2-1h-1km), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The data is cropped to the provider’s coverage and rounded to the nearest metre. Regenerate with `scripts/generate-geosphere-orography.py` when the model grid changes; no external terrain lookup is needed at runtime.
