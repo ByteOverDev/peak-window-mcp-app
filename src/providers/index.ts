@@ -34,11 +34,11 @@ function usableForecast(forecast: ForecastProviderResult, now: number): Forecast
 }
 
 export async function fetchForecast(lat: number, lon: number): Promise<ForecastProviderResult> {
-  const now = Date.now();
   for (const provider of providers) {
     if (!provider.covers(lat, lon)) continue;
     try {
-      return usableForecast(await provider.fetchForecast(lat, lon), now);
+      const forecast = await provider.fetchForecast(lat, lon);
+      return usableForecast(forecast, Date.now());
     } catch (err) {
       if (provider !== providers.at(-1)) {
         console.error(`${provider.name} failed, falling back:`, err);

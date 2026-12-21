@@ -81,6 +81,22 @@ describe("forecast validity and fallback", () => {
     expect(actual.hours[0].rr).toBe(0);
     expect(fallback).not.toHaveBeenCalled();
   });
+  it("validates freshness at response time when a fetch crosses an hour boundary", async () => {
+    const hours = result("geosphere");
+    const fallback = mockProviders(hours);
+    vi.setSystemTime(new Date("2026-12-21T15:59:59Z"));
+    hours.hours = hours.hours.map((h, i) => ({
+      ...h, time: new Date(Date.UTC(2026, 11, 21, 17 + i)).toISOString(),
+    }));
+    vi.mocked(geosphereProvider.fetchForecast).mockImplementation(async () => {
+      vi.setSystemTime(new Date("2026-12-21T16:00:01Z"));
+      return hours;
+    });
+    const actual = await fetchForecast(...GROSSGLOCKNER);
+    expect(actual.providerId).toBe("geosphere");
+    expect(actual.hours[0].time).toBe("2026-12-21T17:00:00.000Z");
+    expect(fallback).not.toHaveBeenCalled();
+  });
   it("fails explicitly when every provider has unusable data", async () => {
     const empty = { ...result("geosphere"), hours: [] };
     vi.useFakeTimers(); vi.setSystemTime(NOW);

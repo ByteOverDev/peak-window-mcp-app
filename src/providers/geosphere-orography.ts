@@ -1,5 +1,4 @@
-import south from "./geosphere-orography-south.gz?inline";
-import north from "./geosphere-orography-north.gz?inline";
+import { loadTerrainTile, type TerrainTile } from "#geosphere-terrain";
 
 // Model terrain from GeoSphere Austria's official NWP-v2 orography, not the
 // real summit elevation or mean sea-level pressure. See scripts/generate-geosphere-orography.py.
@@ -10,20 +9,19 @@ const LON_STEP = 0.0135;
 const ROWS = 945;
 const COLS = 970;
 const SPLIT = 472;
-const cache = new Map<string, Promise<DataView>>();
+const cache = new Map<TerrainTile, Promise<DataView>>();
 
-function decode(url: string, rows: number): Promise<DataView> {
-  const cached = cache.get(url);
+function decode(tile: TerrainTile, rows: number): Promise<DataView> {
+  const cached = cache.get(tile);
   if (cached) return cached;
   const promise = (async () => {
-    const encoded = url.slice(url.indexOf(",") + 1);
-    const compressed = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    const compressed = await loadTerrainTile(tile);
     const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
     const buffer = await new Response(stream).arrayBuffer();
     if (buffer.byteLength !== rows * COLS * 2) throw new Error("Invalid GeoSphere orography asset");
     return new DataView(buffer);
   })();
-  cache.set(url, promise);
+  cache.set(tile, promise);
   return promise;
 }
 
@@ -38,7 +36,7 @@ export async function gridElevation(lat: number, lon: number): Promise<number> {
     throw new Error(`GeoSphere returned a point outside the known model grid (${lat}, ${lon})`);
   }
   const isSouth = row < SPLIT;
-  const tile = await decode(isSouth ? south : north, isSouth ? SPLIT : ROWS - SPLIT);
+  const tile = await decode(isSouth ? "south" : "north", isSouth ? SPLIT : ROWS - SPLIT);
   const tileRow = isSouth ? row : row - SPLIT;
   return tile.getInt16((tileRow * COLS + col) * 2, true);
 }

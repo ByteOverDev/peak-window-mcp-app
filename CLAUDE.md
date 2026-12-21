@@ -60,8 +60,8 @@ optional col) via `computeBand`, each interpolated to its elevation. Windowing/s
 equals the scored `hours`). Base defaults to `summit−1200` (clamped to grid elevation), mid to
 `summit−600`; `col` only when `colElevationM` is passed. Tool inputs: `baseElevationM`, `colElevationM`.
 
-GeoSphere reports t2m at the NWP model's smoothed terrain; its model terrain is derived from `sp`
-(surface pressure) via the hypsometric formula. Open-Meteo providers use the response `elevation`
+GeoSphere reports t2m at the NWP model's smoothed terrain; the grid elevation is looked up in the
+bundled official 1 km model orography. Open-Meteo providers use the response `elevation`
 field (already downscaled to DEM). When a provider doesn't supply `freezing_level_height`, it's
 backfilled from the Open-Meteo default model.
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { geosphereProvider } from "./geosphere.ts";
 import { gridElevation } from "./geosphere-orography.ts";
@@ -31,6 +32,16 @@ describe("GeoSphere 1km adapter", () => {
   it("rejects an empty GeoJSON response", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ timestamps: [], features: [] })));
     await expect(geosphereProvider.fetchForecast(...point)).rejects.toThrow("empty forecast");
+  });
+  it("loads both terrain tiles from TypeScript source through tsx without bundler loaders", () => {
+    const script = `import { gridElevation } from './src/providers/geosphere-orography.ts';
+      const south = await gridElevation(47.079, 12.6997);
+      const north = await gridElevation(47.25, 9.4867);
+      console.log(JSON.stringify([south, north]));`;
+    const output = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+      encoding: "utf8", timeout: 15000,
+    });
+    expect(JSON.parse(output)).toEqual([3113, 455]);
   });
   it("looks up the model grid only, refusing off-grid coordinates", async () => {
     expect(await gridElevation(...point)).toBe(3113);

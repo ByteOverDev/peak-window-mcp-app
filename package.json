@@ -11,6 +11,13 @@
     "dist/index.js",
     "dist/mcp-app.html"
   ],
+  "imports": {
+    "#geosphere-terrain": {
+      "peakwindow-bundled": "./src/providers/geosphere-terrain-inline.ts",
+      "browser": "./src/providers/geosphere-terrain-inline.ts",
+      "default": "./src/providers/geosphere-terrain-node.ts"
+    }
+  },
   "scripts": {
     "test": "vitest run",
     "build": "npm run build:ui && npm run build:server",
@@ -21,7 +28,7 @@
     "start": "npm run build && npm run serve",
     "prepublishOnly": "npm run build",
     "build:ui": "cross-env INPUT=mcp-app.html vite build",
-    "build:server": "esbuild main.ts --bundle --platform=node --format=esm --outfile=dist/index.js --packages=external --loader:.gz=dataurl --banner:js='#!/usr/bin/env node'"
+    "build:server": "esbuild main.ts --bundle --platform=node --format=esm --outfile=dist/index.js --packages=external --conditions=peakwindow-bundled --loader:.gz=dataurl --banner:js='#!/usr/bin/env node'"
   },
   "keywords": [
     "mcp",
